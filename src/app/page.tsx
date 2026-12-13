@@ -18,27 +18,32 @@ export default function Home() {
   const [course, setCourse] = useState("");
   const [errors, setErrors] = useState("");
 
+  const [fieldErrors, setFieldErrors] = useState({
+    name: "",
+    email: "",
+    phone: "",
+  });
+
   const [serverState, formAction, isPending] = useActionState(
     submitRegistration,
     initialState
   );
 
-  // Read the step from the URL when the page loads.
+  // Read step from URL and support browser navigation.
   useEffect(() => {
     const readStepFromURL = () => {
       const params = new URLSearchParams(window.location.search);
       const urlStep = Number(params.get("step"));
 
-      if (urlStep >= 1 && urlStep <= 3) {
-        setStep(urlStep);
-      } else {
-        setStep(1);
-      }
+      setStep(
+        Number.isInteger(urlStep) && urlStep >= 1 && urlStep <= 3
+          ? urlStep
+          : 1
+      );
     };
 
     readStepFromURL();
 
-    // Support browser Back and Forward buttons.
     window.addEventListener("popstate", readStepFromURL);
 
     return () => {
@@ -46,7 +51,7 @@ export default function Home() {
     };
   }, []);
 
-  // Update the URL whenever the user changes steps.
+  // Update URL when changing steps.
   const goToStep = (newStep: number) => {
     setStep(newStep);
     setErrors("");
@@ -57,6 +62,43 @@ export default function Home() {
     window.history.pushState({}, "", url);
   };
 
+  // Real-time name validation.
+  const handleNameChange = (value: string) => {
+    setName(value);
+
+    const result = personalSchema.shape.name.safeParse(value);
+
+    setFieldErrors((prev) => ({
+      ...prev,
+      name: result.success ? "" : result.error.issues[0].message,
+    }));
+  };
+
+  // Real-time email validation.
+  const handleEmailChange = (value: string) => {
+    setEmail(value);
+
+    const result = personalSchema.shape.email.safeParse(value);
+
+    setFieldErrors((prev) => ({
+      ...prev,
+      email: result.success ? "" : result.error.issues[0].message,
+    }));
+  };
+
+  // Real-time phone validation.
+  const handlePhoneChange = (value: string) => {
+    setPhone(value);
+
+    const result = personalSchema.shape.phone.safeParse(value);
+
+    setFieldErrors((prev) => ({
+      ...prev,
+      phone: result.success ? "" : result.error.issues[0].message,
+    }));
+  };
+
+  // Validate all personal information.
   const nextStep = () => {
     setErrors("");
 
@@ -68,9 +110,29 @@ export default function Home() {
       });
 
       if (!result.success) {
-        setErrors(result.error.issues[0].message);
+        const newErrors = {
+          name: "",
+          email: "",
+          phone: "",
+        };
+
+        result.error.issues.forEach((issue) => {
+          const field = issue.path[0] as keyof typeof newErrors;
+
+          if (field in newErrors) {
+            newErrors[field] = issue.message;
+          }
+        });
+
+        setFieldErrors(newErrors);
         return;
       }
+
+      setFieldErrors({
+        name: "",
+        email: "",
+        phone: "",
+      });
     }
 
     if (step === 2) {
@@ -97,6 +159,7 @@ export default function Home() {
           <h1 className="text-2xl font-bold text-indigo-600">
             FormFlow.
           </h1>
+
           <span className="rounded-full bg-indigo-50 px-4 py-2 text-sm text-indigo-600">
             Student Registration
           </span>
@@ -106,19 +169,28 @@ export default function Home() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-indigo-600">
             Welcome to FormFlow
           </p>
+
           <h2 className="text-3xl font-bold sm:text-4xl">
             Let's get you started!
           </h2>
+
           <p className="mt-3 text-slate-500">
             Complete your registration in a few simple steps.
           </p>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-lg sm:p-10">
+        <section
+          aria-label="Student registration form"
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-lg sm:p-10"
+        >
 
+          {/* Progress bar */}
           <div className="mb-10">
             <div className="mb-3 flex justify-between text-sm">
-              <span className="font-semibold">Step {step} of 3</span>
+              <span className="font-semibold">
+                Step {step} of 3
+              </span>
+
               <span className="text-slate-500">
                 {Math.round((step / 3) * 100)}% completed
               </span>
@@ -139,81 +211,148 @@ export default function Home() {
             </div>
           </div>
 
+          {/* Step 1 */}
           {step === 1 && (
             <div>
               <h3 className="mb-2 text-xl font-bold">
                 Personal Information
               </h3>
+
               <p className="mb-6 text-sm text-slate-500">
                 Tell us a little about yourself.
               </p>
 
               <div className="space-y-5">
+
                 <div>
-                  <label htmlFor="name" className="mb-2 block text-sm font-medium">
+                  <label
+                    htmlFor="name"
+                    className="mb-2 block text-sm font-medium"
+                  >
                     Full Name
                   </label>
+
                   <input
                     id="name"
+                    name="name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                     autoComplete="name"
-                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                    required
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? "name-error" : undefined}
+                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                     placeholder="Enter your full name"
                   />
+
+                  {fieldErrors.name && (
+                    <p
+                      id="name-error"
+                      role="alert"
+                      className="mt-2 text-sm text-red-600"
+                    >
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <label htmlFor="email" className="mb-2 block text-sm font-medium">
+                  <label
+                    htmlFor="email"
+                    className="mb-2 block text-sm font-medium"
+                  >
                     Email Address
                   </label>
+
                   <input
                     id="email"
+                    name="email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => handleEmailChange(e.target.value)}
                     autoComplete="email"
-                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                    required
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                     placeholder="example@gmail.com"
                   />
+
+                  {fieldErrors.email && (
+                    <p
+                      id="email-error"
+                      role="alert"
+                      className="mt-2 text-sm text-red-600"
+                    >
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <label htmlFor="phone" className="mb-2 block text-sm font-medium">
+                  <label
+                    htmlFor="phone"
+                    className="mb-2 block text-sm font-medium"
+                  >
                     Phone Number
                   </label>
+
                   <input
                     id="phone"
+                    name="phone"
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => handlePhoneChange(e.target.value)}
                     autoComplete="tel"
-                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                    required
+                    aria-invalid={Boolean(fieldErrors.phone)}
+                    aria-describedby={fieldErrors.phone ? "phone-error" : undefined}
+                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                     placeholder="10 digit phone number"
                   />
+
+                  {fieldErrors.phone && (
+                    <p
+                      id="phone-error"
+                      role="alert"
+                      className="mt-2 text-sm text-red-600"
+                    >
+                      {fieldErrors.phone}
+                    </p>
+                  )}
                 </div>
+
               </div>
             </div>
           )}
 
+          {/* Step 2 */}
           {step === 2 && (
             <div>
               <h3 className="mb-2 text-xl font-bold">
                 Academic Details
               </h3>
+
               <p className="mb-6 text-sm text-slate-500">
                 Tell us about your education.
               </p>
 
-              <label htmlFor="course" className="mb-2 block text-sm font-medium">
+              <label
+                htmlFor="course"
+                className="mb-2 block text-sm font-medium"
+              >
                 Select Your Course
               </label>
 
               <select
                 id="course"
+                name="course"
                 value={course}
                 onChange={(e) => setCourse(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 outline-none focus:border-indigo-500"
+                required
+                aria-invalid={Boolean(errors)}
+                aria-describedby={errors ? "course-error" : undefined}
+                className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
               >
                 <option value="">Choose your course</option>
                 <option value="B.E. ECE">B.E. ECE</option>
@@ -224,11 +363,13 @@ export default function Home() {
             </div>
           )}
 
+          {/* Step 3 */}
           {step === 3 && (
             <div>
               <h3 className="mb-2 text-xl font-bold">
                 Review Your Details
               </h3>
+
               <p className="mb-6 text-sm text-slate-500">
                 Check your information before submitting.
               </p>
@@ -256,18 +397,25 @@ export default function Home() {
             </div>
           )}
 
+          {/* General error message */}
           {errors && (
-            <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            <p
+              id="course-error"
+              role="alert"
+              className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600"
+            >
               {errors}
             </p>
           )}
 
+          {/* Navigation buttons */}
           <div className="mt-10 flex justify-between gap-4">
+
             {step > 1 ? (
               <button
                 type="button"
                 onClick={previousStep}
-                className="rounded-lg border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 Back
               </button>
@@ -279,7 +427,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={nextStep}
-                className="rounded-lg bg-indigo-600 px-8 py-3 font-semibold text-white hover:bg-indigo-700"
+                className="rounded-lg bg-indigo-600 px-8 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 Continue →
               </button>
@@ -293,7 +441,7 @@ export default function Home() {
                 <button
                   type="submit"
                   disabled={isPending || serverState.success}
-                  className="rounded-lg bg-indigo-600 px-8 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-lg bg-indigo-600 px-8 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   {isPending ? "Submitting..." : "Submit Registration"}
                 </button>
@@ -302,7 +450,7 @@ export default function Home() {
           </div>
         </section>
 
-        <p className="mt-8 text-center text-sm text-slate-400">
+        <p className="mt-8 text-center text-sm text-slate-500">
           Powered by FormFlow. | Client vs Server Form Validation
         </p>
 
